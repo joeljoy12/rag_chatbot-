@@ -1,55 +1,77 @@
 import os
+import re
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import UUID, uuid4
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from pymongo import ASCENDING, DESCENDING, MongoClient
+from pymongo.errors import PyMongoError
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
-DATABASE_URL = os.getenv("DATABASE_URL")
-SQLITE_PATH = Path(__file__).resolve().parent / "clouddesk.db"
-SQLITE_URL = f"sqlite:///{SQLITE_PATH.as_posix()}"
+MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
+MONGODB_DB = os.getenv("MONGODB_DB", "clouddesk")
 
-
-def _is_usable_postgres_url(url: str | None) -> bool:
-    if not url:
-        return False
-    if "YOUR_PASSWORD" in url:
-        return False
-    return url.startswith("postgresql")
-
-
-def _make_engine():
-    if _is_usable_postgres_url(DATABASE_URL):
-        try:
-            postgres_engine = create_engine(DATABASE_URL, pool_pre_ping=True)
-            with postgres_engine.connect() as connection:
-                connection.execute(text("SELECT 1"))
-            print("Connected to PostgreSQL")
-            return postgres_engine
-        except Exception as exc:
-            print(f"PostgreSQL unavailable ({exc}). Falling back to SQLite.")
-
-    print(f"Using SQLite database at {SQLITE_PATH}")
-    return create_engine(
-        SQLITE_URL,
-        connect_args={"check_same_thread": False},
-        pool_pre_ping=True,
-    )
+client = MongoClient(
+    MONGODB_URI,
+    serverSelectionTimeoutMS=5000,
+    tz_aware=True,
+    uuidRepresentation="standard",
+)
+db = client[MONGODB_DB]
 
 
-engine = _make_engine()
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+def utcnow():
+    return datetime.now(timezone.utc)
 
 
-class Base(DeclarativeBase):
-    pass
+def new_id() -> str:
+    return str(uuid4())
+
+
+def as_id(value) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, UUID):
+        return str(value)
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return str(UUID(text))
+    except ValueError:
+        return text
+
+
+def ping() -> None:
+    client.admin.command("ping")
+
+
+def ensure_indexes() -> None:
+    db.admin_users.create_index("email", unique=True)
+    db.admin_sessions.create_index("token", unique=True)
+    db.admin_sessions.create_index("admin_id")
+    db.messages.create_index([("conversation_id", ASCENDING), ("created_at", ASCENDING)])
+    db.conversations.create_index([("updated_at", DESCENDING)])
+    db.support_tickets.create_index([("created_at", DESCENDING)])
+    db.leads.create_index("email")
+    db.leads.create_index([("created_at", DESCENDING)])
 
 
 def get_db():
-    db = SessionLocal()
+    yield db
+
+
+def find_lead_by_email(email: str):
+    pattern = f"^{re.escape(email.strip())}$"
+    return db.leads.find_one({"email": {"$regex": pattern, "$options": "i"}})
+
+
+def database_status() -> str:
     try:
-        yield db
-    finally:
-        db.close()
+        ping()
+        return "connected"
+    except PyMongoError as exc:
+        print(f"Database health check failed: {exc}")
+        return "disconnected"
