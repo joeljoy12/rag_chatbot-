@@ -1,29 +1,13 @@
 {
-    "services": {
-      "backend": {
-        "root": "Backend",
-        "framework": "vite"
-      },
-      "backend-2": {
-        "root": "Backend/Backend",
-        "framework": "fastapi"
-      },
-      "frontend-2": {
-        "root": "Backend/Frontend",
-        "framework": "vite"
-      },
-      "frontend": {
-        "root": "Frontend",
-        "framework": "vite"
-      },
-      "backend-3": {
-        "root": "Frontend/Backend",
-        "framework": "fastapi"
-      },
-      "frontend-3": {
-        "root": "Frontend/Frontend",
-        "framework": "vite"
-      }
+  "services": {
+    "backend": {
+      "root": "Backend",
+      "framework": "fastapi"
     },
-    "rewrites": []
-  }
+    "frontend": {
+      "root": "Frontend",
+      "framework": "vite"
+    }
+  },
+  "rewrites": []
+}
