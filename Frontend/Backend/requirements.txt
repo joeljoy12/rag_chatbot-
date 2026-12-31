@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+pydantic
+langchain-community
+langchain-ollama
+langchain-core
+faiss-cpu

@@ -1,7 +1,13 @@
 fastapi
 uvicorn[standard]
 pydantic
+python-dotenv
+sqlalchemy
+psycopg2-binary
+
 langchain-community
-langchain-ollama
 langchain-core
+langchain-google-genai
+langchain-text-splitters
+
 faiss-cpu

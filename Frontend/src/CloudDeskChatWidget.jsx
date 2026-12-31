@@ -8,8 +8,12 @@ import {
   FileText,
   RotateCcw,
   LifeBuoy,
+  LayoutDashboard,
   Circle,
+  ArrowRight,
 } from "lucide-react";
+import ConversationSupportModal from "./components/ConversationSupportModal";
+import { API_BASE, getConversationId, resetConversationId, setConversationId } from "./api";
 
 /* ------------------------------------------------------------------ */
 /*  Brand mark — a cloud with a small "spark" cut-out, used as logo,   */
@@ -62,18 +66,107 @@ function RichText({ text }) {
     </>
   );
 }
-
 function formatInline(str) {
-  const parts = str.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((part, i) =>
-    part.startsWith("**") && part.endsWith("**") ? (
-      <strong key={i}>{part.slice(2, -2)}</strong>
-    ) : (
-      <React.Fragment key={i}>{part}</React.Fragment>
-    )
-  );
+  const lines = str.split(/\r?\n/);
+
+  return lines.map((line, i) => {
+    const trimmed = line.trim();
+
+    // Empty line
+    if (!trimmed) {
+      return <div key={i} style={{ height: "8px" }} />;
+    }
+
+    // ### Heading
+    if (trimmed.startsWith("### ")) {
+      return (
+        <div
+          key={i}
+          style={{
+            color: "#3d5aff",
+            fontWeight: 700,
+            fontSize: "16px",
+            marginTop: "12px",
+            marginBottom: "6px"
+          }}
+        >
+          {trimmed.slice(4)}
+        </div>
+      );
+    }
+
+    // Numbered list: 1. Something
+    const numberedMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
+
+    if (numberedMatch) {
+      return (
+        <div
+          key={i}
+          style={{
+            marginBottom: "6px"
+          }}
+        >
+          <strong>{numberedMatch[1]}.</strong>{" "}
+          {formatBold(numberedMatch[2])}
+        </div>
+      );
+    }
+
+    // Bullet list: - Something
+    const bulletMatch = trimmed.match(/^[-*]\s+(.*)$/);
+
+    if (bulletMatch) {
+      return (
+        <div
+          key={i}
+          style={{
+            display: "flex",
+            gap: "8px",
+            marginBottom: "5px",
+            paddingLeft: "8px"
+          }}
+        >
+          <span>•</span>
+          <span>{formatBold(bulletMatch[1])}</span>
+        </div>
+      );
+    }
+
+    // Normal text
+    return (
+      <div key={i} style={{ marginBottom: "6px" }}>
+        {formatBold(trimmed)}
+      </div>
+    );
+  });
 }
 
+
+function formatBold(text) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+
+  return parts.map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong
+          key={i}
+          style={{
+            color: "#3d5aff",
+            fontWeight: 700
+          }}
+        >
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+
+    return (
+      <React.Fragment key={i}>
+        {part.replace(/\\\*/g, "")}
+      </React.Fragment>
+    );
+  });
+}
 /* ------------------------------------------------------------------ */
 /*  Canned response bank (stand-in for a real RAG backend)             */
 /* ------------------------------------------------------------------ */
@@ -84,39 +177,6 @@ const SUGGESTIONS = [
   "How can I contact support?",
 ];
 
-function getResponse(question) {
-  const q = question.toLowerCase();
-
-  if (q.includes("refund")) {
-    return {
-      content:
-        "Here's a summary of our refund policy:\n\n- Refunds are available within **14 days** of purchase for annual plans\n- Monthly plans are eligible for a prorated refund within **7 days**\n- Refunds are processed back to your original payment method within **5–10 business days**\n- Custom enterprise agreements follow the terms in your contract",
-      sources: ["Refund Policy.pdf"],
-    };
-  }
-  if (q.includes("pricing") || q.includes("plan")) {
-    return {
-      content:
-        "We offer three plans:\n\n- **Starter** — $29/mo, up to 500 conversations\n- **Growth** — $99/mo, up to 5,000 conversations, custom branding\n- **Enterprise** — custom pricing, unlimited usage, SSO & dedicated support\n\nAll plans include a **14-day free trial**, no credit card required.",
-      sources: ["Pricing & Plans.pdf"],
-    };
-  }
-  if (q.includes("how does") || q.includes("work")) {
-    return {
-      content:
-        "CloudDesk AI connects to your knowledge base — help docs, PDFs, and policies — and answers customer questions using **retrieval-augmented generation**. That means every answer is grounded in your actual content, and cites the source document so your team can verify it at a glance.",
-      sources: ["Product Overview.pdf"],
-    };
-  }
-  if (q.includes("contact") || q.includes("support") || q.includes("human")) {
-    return {
-      content:
-        "You can reach our support team directly:\n\n- Email **support@clouddesk.ai**\n- Live chat, Mon–Fri, 9am–6pm EST\n- Or I can flag this conversation for a human teammate to follow up",
-      sources: [],
-    };
-  }
-  return { content: null, sources: [] };
-}
 
 /* ------------------------------------------------------------------ */
 /*  Sources — collapsible list under an AI message                     */
@@ -144,11 +204,40 @@ function Sources({ items }) {
   );
 }
 
+
+/* ------------------------------------------------------------------ */
+/*  Contact Support Card                                               */
+/* ------------------------------------------------------------------ */
+
+ function SupportCard({ onContactSupport }) {
+  return (
+    <div className="cd-support-card">
+      <div className="cd-support-content">
+        <div className="cd-support-title">
+          Still have questions?
+        </div>
+
+        <div className="cd-support-subtitle">
+          Our support team is happy to help.
+        </div>
+
+        <button
+          className="cd-support-button"
+          onClick={onContactSupport}
+        >
+          <span>Contact our team</span>
+          <span className="cd-support-arrow">→</span>
+        </button>
+      </div>
+    </div>
+  );
+}
 /* ------------------------------------------------------------------ */
 /*  A single message bubble                                            */
 /* ------------------------------------------------------------------ */
-function Message({ msg }) {
+function Message({ msg, onContactSupport }) {
   const isUser = msg.role === "user";
+
   return (
     <div className={`cd-row ${isUser ? "cd-row-user" : "cd-row-ai"}`}>
       {!isUser && (
@@ -156,22 +245,35 @@ function Message({ msg }) {
           <CloudMark size={16} />
         </div>
       )}
-      <div className={`cd-bubble ${isUser ? "cd-bubble-user" : msg.isError ? "cd-bubble-error" : "cd-bubble-ai"}`}>
+
+      <div
+        className={`cd-bubble ${
+          isUser
+            ? "cd-bubble-user"
+            : msg.isError
+            ? "cd-bubble-error"
+            : "cd-bubble-ai"
+        }`}
+      >
         <div className="cd-bubble-text">
           <RichText text={msg.content} />
         </div>
+
         {msg.isError && (
-          <button className="cd-contact-inline">
+          <button
+            className="cd-contact-inline"
+            onClick={onContactSupport}
+          >
             <LifeBuoy size={13} />
             Contact support
           </button>
         )}
+
         {!isUser && <Sources items={msg.sources} />}
       </div>
     </div>
   );
 }
-
 /* ------------------------------------------------------------------ */
 /*  Typing indicator                                                    */
 /* ------------------------------------------------------------------ */
@@ -200,14 +302,38 @@ export default function CloudDeskChatWidget() {
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
 
   const endRef = useRef(null);
   const textareaRef = useRef(null);
   const idRef = useRef(0);
+  const conversationIdRef = useRef(getConversationId());
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, isTyping, isOpen]);
+
+  useEffect(() => {
+    const conversationId = conversationIdRef.current;
+    if (!conversationId) return;
+
+    fetch(`${API_BASE}/conversations/${conversationId}`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!data?.messages?.length) return;
+        setMessages(
+          data.messages.map((message, index) => ({
+            id: message.id || index + 1,
+            role: message.role,
+            content: message.content,
+            sources: message.sources || [],
+            isError: message.is_error,
+          }))
+        );
+        idRef.current = data.messages.length;
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -239,24 +365,27 @@ async function send(text) {
     setIsTyping(true);
 
     try {
-        const response = await fetch(
-            "http://127.0.0.1:8000/chat",
-            {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    question: trimmed
-                })
-            }
-        );
+        const response = await fetch(`${API_BASE}/chat`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                question: trimmed,
+                conversation_id: conversationIdRef.current
+            })
+        });
 
         if (!response.ok) {
             throw new Error("Backend error");
         }
 
         const data = await response.json();
+
+        if (data.conversation_id) {
+            conversationIdRef.current = data.conversation_id;
+            setConversationId(data.conversation_id);
+        }
 
         setIsTyping(false);
 
@@ -299,6 +428,7 @@ async function send(text) {
 
   function clearChat() {
     setMessages([]);
+    conversationIdRef.current = resetConversationId();
     setMenuOpen(false);
   }
 
@@ -473,6 +603,7 @@ async function send(text) {
           color: var(--cd-text);
           cursor: pointer;
           text-align: left;
+          text-decoration: none;
         }
         .cd-menu-item:hover { background: var(--cd-surface); }
 
@@ -764,6 +895,16 @@ async function send(text) {
                     <LifeBuoy size={14} />
                     Contact support
                   </button>
+                  <a
+                    className="cd-menu-item"
+                    href="/admin"
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    <LayoutDashboard size={14} />
+                    Admin dashboard
+                  </a>
                 </div>
               )}
             </div>
@@ -788,14 +929,36 @@ async function send(text) {
               </div>
             ) : (
               <>
-                {messages.map((m) => (
-                  <Message key={m.id} msg={m} />
-                ))}
-                {isTyping && <TypingIndicator />}
+   
+{messages.map((m) => (
+  <Message
+    key={m.id}
+    msg={m}
+    onContactSupport={() => setSupportOpen(true)}
+  />
+))}
+
+{messages.some((m) => m.role === "ai") && (
+  <SupportCard
+    onContactSupport={() => setSupportOpen(true)}
+  />
+)}
+
+{isTyping && <TypingIndicator />}
+
               </>
             )}
             <div ref={endRef} />
           </div>
+
+          
+          <ConversationSupportModal
+  isOpen={supportOpen}
+  onClose={() => setSupportOpen(false)}
+  messages={messages}
+/>
+
+
 
           {/* Input */}
           <div className="cd-input-area">
