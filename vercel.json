@@ -2,12 +2,26 @@
   "services": {
     "backend": {
       "root": "Backend",
-      "framework": "fastapi"
+      "framework": "fastapi",
+      "entrypoint": "main:app"
     },
     "frontend": {
       "root": "Frontend",
       "framework": "vite"
     }
   },
-  "rewrites": []
+  "rewrites": [
+    { "source": "/auth/(.*)", "destination": { "service": "backend" } },
+    { "source": "/chat", "destination": { "service": "backend" } },
+    { "source": "/conversations", "destination": { "service": "backend" } },
+    { "source": "/conversations/(.*)", "destination": { "service": "backend" } },
+    { "source": "/support", "destination": { "service": "backend" } },
+    { "source": "/support/(.*)", "destination": { "service": "backend" } },
+    { "source": "/leads", "destination": { "service": "backend" } },
+    { "source": "/leads/(.*)", "destination": { "service": "backend" } },
+    { "source": "/admin", "destination": { "service": "backend" } },
+    { "source": "/admin/(.*)", "destination": { "service": "backend" } },
+    { "source": "/", "destination": { "service": "frontend" } },
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ]
 }
